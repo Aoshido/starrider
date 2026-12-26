@@ -2,6 +2,9 @@ extends Node2D
 
 const STAR := preload("res://Assets/star.tscn")
 
+const BG := preload("res://Assets/StarRiderBG.png")
+const BG_STARS := preload("res://Assets/StarRiderBGStars.png")
+
 @export var start_speed := 25.0
 @export var speed_gain := 10.0   # added every second
 @export var max_speed := 300.0
@@ -21,8 +24,11 @@ func _ready() -> void:
 	camera = Camera2D.new()
 	camera.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
 	add_child(camera)
+	add_background(BG, 0.05, -20)
+	add_background(BG_STARS, 0.2, -10)
 	path = Line2D.new()
 	path.width = 1.0
+	path.default_color = Color("ffe17d")
 	add_child(path)
 	add_star(last_star)
 	player.position = last_star + Vector2(0, -10)
@@ -71,15 +77,16 @@ func show_constellation(view: Vector2) -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 
-	var background := ColorRect.new()
-	background.color = Color(0.03, 0.03, 0.1)
-	background.size = view
-	layer.add_child(background)
+	for texture in [BG, BG_STARS]:
+		var background := Sprite2D.new()
+		background.texture = texture
+		background.centered = false
+		layer.add_child(background)
 
 	var points := path.points
 	var line := Line2D.new()
 	line.width = 1.0
-	line.default_color = Color(0.5, 0.7, 1.0)
+	line.default_color = Color("ffe17d")
 	layer.add_child(line)
 
 	if points.size() > 0:
@@ -94,11 +101,12 @@ func show_constellation(view: Vector2) -> void:
 			var pos := Vector2(40, 50) + (p - low) / area * (view - Vector2(80, 100))
 			line.add_point(pos)
 
-			var dot := Polygon2D.new()
-			dot.polygon = PackedVector2Array([Vector2(0, -4), Vector2(4, 0), Vector2(0, 4), Vector2(-4, 0)])
-			dot.color = Color(1.0, 0.95, 0.6)
-			dot.position = pos
-			layer.add_child(dot)
+			var star := STAR.instantiate()
+			star.position = pos
+			if points.size() > 12:
+				star.scale = Vector2(0.5, 0.5)
+			light_up(star)
+			layer.add_child(star)
 
 	var label := Label.new()
 	label.text = "%d stars  -  press jump to retry" % points.size()
@@ -121,6 +129,25 @@ func spawn_column(view: Vector2) -> void:
 				add_star(extra)
 
 
+# A looping layer. Smaller scroll = looks farther away
+func add_background(texture: Texture2D, scroll: float, depth: int) -> void:
+	var layer := Parallax2D.new()
+	layer.scroll_scale = Vector2(scroll, 1)
+	layer.repeat_size = Vector2(texture.get_width(), 0)
+	layer.repeat_times = ceili(get_viewport_rect().size.x / texture.get_width()) + 2
+	layer.z_index = depth
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.centered = false
+	layer.add_child(sprite)
+	add_child(layer)
+
+
+func light_up(star: Node) -> void:
+	star.get_node("Unlit").hide()
+	star.get_node("Lit").show()
+
+
 # Draw a line to each new star you land on
 func trace_path() -> void:
 	for i in player.get_slide_collision_count():
@@ -129,6 +156,7 @@ func trace_path() -> void:
 		if star and hit.get_normal().y < -0.5 and star.is_in_group("stars") and not star.has_meta("visited"):
 			star.set_meta("visited", true)
 			path.add_point(star.position)
+			light_up(star)
 
 
 func add_star(pos: Vector2) -> void:

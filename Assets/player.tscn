@@ -1,9 +1,14 @@
 [gd_scene format=3 uid="uid://dk5mesfyxbxky"]
 
 [ext_resource type="Script" uid="uid://dcsvev2do1j85" path="res://Assets/player.gd" id="1_tpd1a"]
+[ext_resource type="Texture2D" uid="uid://c8lw17ws15e3y" path="res://Assets/StarRiderAssets.png" id="2_chitn"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_tpd1a"]
 size = Vector2(8, 8)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_yjg56"]
+atlas = ExtResource("2_chitn")
+region = Rect2(0, 0, 8, 8)
 
 [node name="Player" type="CharacterBody2D" unique_id=1919451401]
 script = ExtResource("1_tpd1a")
@@ -11,8 +16,5 @@ script = ExtResource("1_tpd1a")
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1725126646]
 shape = SubResource("RectangleShape2D_tpd1a")
 
-[node name="ColorRect" type="ColorRect" parent="." unique_id=1119290806]
-offset_left = -4.0
-offset_top = -4.0
-offset_right = 4.0
-offset_bottom = 4.0
+[node name="ColorRect" type="Sprite2D" parent="." unique_id=181715572]
+texture = SubResource("AtlasTexture_yjg56")
