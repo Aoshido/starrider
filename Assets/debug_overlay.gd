@@ -2,7 +2,7 @@ extends CanvasLayer
 
 # Debug values on screen. F1 hides/shows. Never appears in release exports.
 
-static var shown := true   # remembered between retries
+static var shown := false   # remembered between retries
 
 var label := Label.new()
 

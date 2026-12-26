@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://dard6qxdv3ax4"]
+
+[ext_resource type="Script" uid="uid://dpv0xnv3uf07k" path="res://Assets/menu.gd" id="1_0qi0k"]
+[ext_resource type="Texture2D" uid="uid://c8lw17ws15e3y" path="res://Assets/StarRiderAssets.png" id="2_bgnvd"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0qi0k"]
+atlas = ExtResource("2_bgnvd")
+region = Rect2(90.71864, 47.699028, 195.09721, 46.962456)
+
+[node name="Node2D" type="Control" unique_id=1314263538]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_0qi0k")
+
+[node name="Title" type="Sprite2D" parent="." unique_id=1043009070]
+position = Vector2(160, 55)
+texture = SubResource("AtlasTexture_0qi0k")
