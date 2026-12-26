@@ -48,7 +48,3 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, direction * speed, acceleration * delta)
 
 	move_and_slide()
-
-	# Temporary: restart if you fall off the screen
-	if position.y > 200:
-		get_tree().reload_current_scene()
