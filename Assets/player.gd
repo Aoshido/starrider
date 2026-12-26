@@ -7,8 +7,9 @@ extends CharacterBody2D
 @export var rise_gravity := 700.0
 @export var fall_gravity := 1100.0
 @export var coyote_time := 0.05
-@export var jump_buffer_time := 0.05
+@export var jump_buffer_time := 0.1
 
+var pace := 1.0   # set by main.gd as the game speeds up
 var coyote_timer := 0.0
 var buffer_timer := 0.0
 
@@ -17,7 +18,7 @@ func _physics_process(delta: float) -> void:
 	# Gravity: fall faster than you rise
 	if not is_on_floor():
 		var gravity := rise_gravity if velocity.y < 0 else fall_gravity
-		velocity.y += gravity * delta
+		velocity.y += gravity * pace * pace * delta
 
 	# Coyote time: can still jump just after leaving a star
 	if is_on_floor():
@@ -32,7 +33,7 @@ func _physics_process(delta: float) -> void:
 		buffer_timer -= delta
 
 	if buffer_timer > 0 and coyote_timer > 0:
-		velocity.y = jump_velocity
+		velocity.y = jump_velocity * pace
 		buffer_timer = 0.0
 		coyote_timer = 0.0
 		# Button already released: do a short hop
@@ -45,6 +46,6 @@ func _physics_process(delta: float) -> void:
 
 	# Left/right, including mid-air
 	var direction := Input.get_axis("move_left", "move_right")
-	velocity.x = move_toward(velocity.x, direction * speed, acceleration * delta)
+	velocity.x = move_toward(velocity.x, direction * speed * pace, acceleration * pace * pace * delta)
 
 	move_and_slide()
