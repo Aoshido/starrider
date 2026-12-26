@@ -7,10 +7,11 @@ const BG_STARS := preload("res://Assets/StarRiderBGStars.png")
 
 @export var start_speed := 25.0
 @export var speed_gain := 10.0   # added every second
-@export var max_speed := 300.0
+@export var max_speed := 180.0
+@export var gap_growth := 0.5   # 0 = gaps never widen, 1 = widen fully with speed
 
 var scroll_speed := 0.0
-var last_star := Vector2(60, 180)
+var last_star := Vector2(60, 90)
 var camera: Camera2D
 var path: Line2D
 var game_over := false
@@ -20,6 +21,10 @@ var restart_delay := 0.5
 
 
 func _ready() -> void:
+	# Smoother motion at high speed
+	Engine.physics_ticks_per_second = 120
+	get_tree().physics_interpolation = true
+	last_star.y = get_viewport_rect().size.y * 0.5
 	scroll_speed = start_speed
 	camera = Camera2D.new()
 	camera.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
@@ -32,6 +37,7 @@ func _ready() -> void:
 	add_child(path)
 	add_star(last_star)
 	player.position = last_star + Vector2(0, -10)
+	player.reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
@@ -101,12 +107,14 @@ func show_constellation(view: Vector2) -> void:
 			var pos := Vector2(40, 50) + (p - low) / area * (view - Vector2(80, 100))
 			line.add_point(pos)
 
-			var star := STAR.instantiate()
-			star.position = pos
-			if points.size() > 12:
-				star.scale = Vector2(0.5, 0.5)
-			light_up(star)
-			layer.add_child(star)
+			var dot := Sprite2D.new()
+			var DOT := AtlasTexture.new()
+			
+			DOT.atlas = preload("res://Assets/StarRiderAssets.png")
+			DOT.region = Rect2(16*3, 0, 16, 16)
+			dot.texture = DOT
+			dot.position = pos
+			layer.add_child(dot)
 
 	var label := Label.new()
 	label.text = "%d stars  -  press jump to retry" % points.size()
@@ -116,15 +124,15 @@ func show_constellation(view: Vector2) -> void:
 
 # One "safe" star that's always reachable, plus optional ones above and below
 func spawn_column(view: Vector2) -> void:
-	last_star.x += randf_range(55, 75) * player.pace
-	last_star.y = clamp(last_star.y + randf_range(-30, 30), 100, view.y - 50)
+	last_star.x += randf_range(55, 75) * (1.0 + (player.pace - 1.0) * gap_growth)
+	last_star.y = clamp(last_star.y + randf_range(-30, 30), 70, view.y - 40)
 	add_star(last_star)
 
 	for side in [-1, 1]:
 		if randf() < 0.6:
 			var extra := last_star
 			extra.x += randf_range(-12, 12)
-			extra.y = clamp(extra.y + side * randf_range(38, 55), 50, view.y - 20)
+			extra.y = clamp(extra.y + side * randf_range(38, 55), 30, view.y - 20)
 			if abs(extra.y - last_star.y) > 30:
 				add_star(extra)
 

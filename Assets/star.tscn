@@ -7,11 +7,11 @@ size = Vector2(16, 6)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_x2ivp"]
 atlas = ExtResource("1_23tc6")
-region = Rect2(24, 0, 16, 16)
+region = Rect2(32, 0, 16, 16)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_23tc6"]
 atlas = ExtResource("1_23tc6")
-region = Rect2(8, 0, 16, 16)
+region = Rect2(16, 0, 16, 16)
 
 [node name="Star" type="StaticBody2D" unique_id=236099315]
 
