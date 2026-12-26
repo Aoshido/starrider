@@ -13,14 +13,20 @@ const BG_STARS := preload("res://Assets/StarRiderBGStars.png")
 var scroll_speed := 0.0
 var last_star := Vector2(60, 90)
 var camera: Camera2D
-var path: Line2D
+var path := PackedVector2Array()   # stars landed on, in order
+var notes: Array[AudioStreamWAV] = []
 var game_over := false
 var restart_delay := 0.5
+var star_sound: AudioStreamPlayer
+var fall_sound: AudioStreamPlayer
+var music: AudioStreamPlayer
 
 @onready var player: CharacterBody2D = $Player
 
 
 func _ready() -> void:
+	if OS.is_debug_build():
+		add_child(preload("res://Assets/debug_overlay.gd").new())
 	# Smoother motion at high speed
 	Engine.physics_ticks_per_second = 120
 	get_tree().physics_interpolation = true
@@ -31,10 +37,12 @@ func _ready() -> void:
 	add_child(camera)
 	add_background(BG, 0.05, -20)
 	add_background(BG_STARS, 0.2, -10)
-	path = Line2D.new()
-	path.width = 1.0
-	path.default_color = Color("ffe17d")
-	add_child(path)
+	star_sound = make_sound(null, -6)
+	for step in [0, 2, 4, 7, 9]:
+		notes.append(make_shepard(step))
+	fall_sound = make_sound(preload("res://Assets/fall.wav"), -18)
+	music = make_sound(preload("res://Assets/music.wav"), -10)
+	music.play()
 	add_star(last_star)
 	player.position = last_star + Vector2(0, -10)
 	player.reset_physics_interpolation()
@@ -78,6 +86,8 @@ func _physics_process(delta: float) -> void:
 # Redraw the path squeezed to fit on one screen
 func show_constellation(view: Vector2) -> void:
 	game_over = true
+	music.stop()
+	fall_sound.play()
 	player.set_physics_process(false)
 
 	var layer := CanvasLayer.new()
@@ -89,12 +99,12 @@ func show_constellation(view: Vector2) -> void:
 		background.centered = false
 		layer.add_child(background)
 
-	var points := path.points
-	var line := Line2D.new()
-	line.width = 1.0
-	line.default_color = Color("ffe17d")
-	layer.add_child(line)
+	var lines := Node2D.new()
+	var dots := Node2D.new()
+	layer.add_child(lines)
+	layer.add_child(dots)
 
+	var points := path
 	if points.size() > 0:
 		var low := points[0]
 		var high := points[0]
@@ -102,19 +112,18 @@ func show_constellation(view: Vector2) -> void:
 			low = low.min(p)
 			high = high.max(p)
 		var area := (high - low).max(Vector2.ONE)
+		var step: float = min(0.25, 2.5 / points.size())
+		var reveal := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		reveal.tween_interval(0.6)
+		var previous := Vector2.ZERO
 
-		for p in points:
-			var pos := Vector2(40, 50) + (p - low) / area * (view - Vector2(80, 100))
-			line.add_point(pos)
-
-			var dot := Sprite2D.new()
-			var DOT := AtlasTexture.new()
-			
-			DOT.atlas = preload("res://Assets/StarRiderAssets.png")
-			DOT.region = Rect2(16*3, 0, 16, 16)
-			dot.texture = DOT
-			dot.position = pos
-			layer.add_child(dot)
+		for i in points.size():
+			var pos := Vector2(40, 50) + (points[i] - low) / area * (view - Vector2(80, 100))
+			if i > 0:
+				reveal.tween_callback(add_segment.bind(lines, previous, pos, step, 0))
+				reveal.tween_interval(step)
+			reveal.tween_callback(add_dot.bind(dots, pos, i))
+			previous = pos
 
 	var label := Label.new()
 	label.text = "%d stars  -  press jump to retry" % points.size()
@@ -163,8 +172,130 @@ func trace_path() -> void:
 		var star := hit.get_collider() as Node2D
 		if star and hit.get_normal().y < -0.5 and star.is_in_group("stars") and not star.has_meta("visited"):
 			star.set_meta("visited", true)
-			path.add_point(star.position)
+			if path.size() > 0:
+				add_segment(self, path[-1], star.position, 0.15, -1)
+			path.append(star.position)
 			light_up(star)
+			burst(self, star.position)
+			pop(star.get_node("Lit"))
+			play_star_note(path.size() - 1)
+
+
+func play_star_note(count: int) -> void:
+	star_sound.stream = notes[count % notes.size()]
+	star_sound.play()
+
+
+# Shepard tone: the same note in 6 octaves, loud in the middle and faint at the ends,
+# so a repeating scale seems to rise forever
+func make_shepard(semitones: int) -> AudioStreamWAV:
+	var rate := 22050
+	var samples := int(rate * 0.25)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	for i in samples:
+		var t := float(i) / rate
+		var value := 0.0
+		for octave in 6:
+			var height := octave + semitones / 12.0
+			var weight := 0.5 - 0.5 * cos(TAU * height / 6.0)
+			value += sin(TAU * 65.41 * pow(2.0, height) * t) * weight
+		var envelope := exp(-t * 12.0) * minf(t * 200.0, 1.0)
+		data.encode_s16(i * 2, int(value / 3.0 * envelope * 26000))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = data
+	return wav
+
+
+# A path segment that draws itself: a soft pulsing glow plus a bright core
+func add_segment(parent: Node, from: Vector2, to: Vector2, duration: float, depth: int) -> void:
+	for style in [[5.0, Color(1.0, 0.68, 0.29, 0.35)], [1.0, Color("fffdf0")]]:
+		var line := Line2D.new()
+		line.width = style[0]
+		line.default_color = style[1]
+		line.z_index = depth
+		line.add_point(from)
+		line.add_point(from)
+		parent.add_child(line)
+
+		var grow := line.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		grow.tween_method(func(p: Vector2): line.set_point_position(1, p), from, to, duration)
+
+		if line.width > 1.0:
+			var pulse := line.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_loops()
+			pulse.tween_property(line, "modulate:a", 0.3, 0.6)
+			pulse.tween_property(line, "modulate:a", 1.0, 0.6)
+
+
+# A little explosion of sparks
+func burst(parent: Node, pos: Vector2) -> void:
+	var sparks := CPUParticles2D.new()
+	sparks.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	sparks.position = pos
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.amount = 14
+	sparks.lifetime = 0.5
+	sparks.spread = 180.0
+	sparks.gravity = Vector2.ZERO
+	sparks.initial_velocity_min = 20.0
+	sparks.initial_velocity_max = 60.0
+	sparks.scale_amount_min = 1.0
+	sparks.scale_amount_max = 2.0
+	sparks.color = Color("ffe17d")
+	sparks.finished.connect(sparks.queue_free)
+	parent.add_child(sparks)
+
+
+# Quick grow-and-settle
+func pop(node: Node2D) -> void:
+	var normal := node.scale
+	node.scale = normal * 1.6
+	var tween := node.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tween.tween_property(node, "scale", normal, 0.25).set_trans(Tween.TRANS_BACK)
+
+
+func add_dot(parent: Node, pos: Vector2, index: int) -> void:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = preload("res://Assets/StarRiderAssets.png")
+	atlas.region = Rect2(16 * 3, 0, 16, 16)
+	var dot := Sprite2D.new()
+	dot.texture = atlas
+	dot.position = pos
+	parent.add_child(dot)
+	pop(dot)
+	twinkle(dot)
+	burst(parent, pos)
+	play_star_note(index)
+
+
+# A soft halo plus a slow flicker, different for every star
+func twinkle(dot: Sprite2D) -> void:
+	var halo := Sprite2D.new()
+	halo.texture = dot.texture
+	halo.scale = Vector2(1.4, 1.4)
+	halo.modulate = Color(1.0, 0.75, 0.35, 0.25)
+	halo.show_behind_parent = true
+	var glow := CanvasItemMaterial.new()
+	glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	halo.material = glow
+	dot.add_child(halo)
+
+	var bright := randf_range(0.75, 1.0)
+	var speed := randf_range(0.3, 0.9)
+	var flicker := dot.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_loops()
+	flicker.tween_property(dot, "modulate:a", bright * 0.45, speed)
+	flicker.tween_property(dot, "modulate:a", bright, speed)
+
+
+func make_sound(stream: AudioStream, volume: float) -> AudioStreamPlayer:
+	var sound := AudioStreamPlayer.new()
+	sound.stream = stream
+	sound.volume_db = volume
+	add_child(sound)
+	return sound
 
 
 func add_star(pos: Vector2) -> void:
