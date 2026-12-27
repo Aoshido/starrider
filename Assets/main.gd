@@ -10,6 +10,7 @@ const BG_STARS := preload("res://Assets/StarRiderBGStars.png")
 @export var ramp_time := 3.0    # seconds spent speeding up
 @export var hold_time := 7.0    # seconds of steady speed after that
 @export var max_speed := 180.0
+@export var trail_texture: Texture2D
 @export var twin_chance := 0.05
 @export var gap_growth := 0.5   # 0 = gaps never widen, 1 = widen fully with speed
 
@@ -23,7 +24,7 @@ var path := PackedVector2Array()   # stars landed on, in order
 var links: Array[Vector2i] = []   # which stars are joined, by number
 var red_points := {}
 var tips: Array[int] = []   # where the path currently ends (two after a twin)
-static var notes: Array[AudioStreamWAV] = []   # built once, kept between retries
+#static var notes: Array[AudioStreamWAV] = []   # built once, kept between retries
 var game_over := false
 var trail: CPUParticles2D
 var restart_delay := 0.5
@@ -45,10 +46,11 @@ func _ready() -> void:
 	add_child(camera)
 	add_background(BG, 0.05, -20)
 	add_background(BG_STARS, 0.2, -10)
-	star_sound = make_sound(null, -6)
-	if notes.is_empty():
-		for step in 12:
-			notes.append(make_shepard(step))
+	star_sound = make_sound(preload("res://Assets/star.wav"), -6)
+	star_sound.max_polyphony = 4
+	#if notes.is_empty():
+		#for step in 12:
+			#notes.append(make_shepard(step))
 	fall_sound = make_sound(preload("res://Assets/fall.wav"), -18)
 	music = make_sound(preload("res://Assets/music.wav"), -10)
 	# Force the loop, whatever the import settings say
@@ -75,7 +77,7 @@ func _physics_process(delta: float) -> void:
 	if not music.playing:
 		music.play()
 	update_speed(delta)
-	trail.emitting = scroll_speed >= max_speed
+	trail.emitting = trail_texture != null and scroll_speed >= max_speed
 	camera.position.x += scroll_speed * delta
 
 	# The player speeds up with the game, always faster than the scroll
@@ -268,42 +270,42 @@ func link(from: int, to: int) -> void:
 	add_segment(self, path[from], path[to], 0.15, -1)
 
 
-func play_star_note(count: int) -> void:
-	star_sound.stream = notes[count % notes.size()]
+func play_star_note(_count: int) -> void:
+	#star_sound.stream = notes[_count % notes.size()]
 	star_sound.play()
 
 
-# Shepard tone: the same note in 6 octaves, loud in the middle and faint at the ends,
-# so a repeating scale seems to rise forever
-func make_shepard(semitones: int) -> AudioStreamWAV:
-	var rate := 22050
-	var samples := int(rate * 0.3)
-	var split := int(rate * 0.09)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	var phases := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-	for i in samples:
-		# Two quick blips, the second a semitone higher, so you hear it go up
-		var second := i >= split
-		var note := semitones + (1 if second else 0)
-		var t := float(i - split if second else i) / rate
-		var value := 0.0
-		var total := 0.0
-		for octave in 8:
-			var height := octave + note / 12.0
-			var weight := exp(-0.5 * pow((height - 4.0) / 1.2, 2))
-			phases[octave] += TAU * 32.7 * pow(2.0, height) / rate
-			value += sin(phases[octave]) * weight
-			total += weight
-		var envelope := exp(-t * 12.0) * minf(t * 200.0, 1.0)
-		if not second:
-			envelope *= minf((split - i) / 200.0, 1.0)
-		data.encode_s16(i * 2, int(value / total * envelope * 28000))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	return wav
+## Shepard tone: the same note in 6 octaves, loud in the middle and faint at the ends,
+## so a repeating scale seems to rise forever
+#func make_shepard(semitones: int) -> AudioStreamWAV:
+#	var rate := 22050
+#	var samples := int(rate * 0.3)
+#	var split := int(rate * 0.09)
+#	var data := PackedByteArray()
+#	data.resize(samples * 2)
+#	var phases := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+#	for i in samples:
+#		# Two quick blips, the second a semitone higher, so you hear it go up
+#		var second := i >= split
+#		var note := semitones + (1 if second else 0)
+#		var t := float(i - split if second else i) / rate
+#		var value := 0.0
+#		var total := 0.0
+#		for octave in 8:
+#			var height := octave + note / 12.0
+#			var weight := exp(-0.5 * pow((height - 4.0) / 1.2, 2))
+#			phases[octave] += TAU * 32.7 * pow(2.0, height) / rate
+#			value += sin(phases[octave]) * weight
+#			total += weight
+#		var envelope := exp(-t * 12.0) * minf(t * 200.0, 1.0)
+#		if not second:
+#			envelope *= minf((split - i) / 200.0, 1.0)
+#		data.encode_s16(i * 2, int(value / total * envelope * 28000))
+#	var wav := AudioStreamWAV.new()
+#	wav.format = AudioStreamWAV.FORMAT_16_BITS
+#	wav.mix_rate = rate
+#	wav.data = data
+#	return wav
 
 
 # A path segment that draws itself: a soft pulsing glow plus a bright core
@@ -326,15 +328,14 @@ func add_segment(parent: Node, from: Vector2, to: Vector2, duration: float, dept
 			pulse.tween_property(line, "modulate:a", 1.0, 0.6)
 
 
-# Tiny stars left behind at full speed
+# Your trail texture, left behind at full speed
 func make_trail() -> CPUParticles2D:
-	var image := Image.create(5, 5, false, Image.FORMAT_RGBA8)
-	for i in 5:
-		image.set_pixel(i, 2, Color.WHITE)
-		image.set_pixel(2, i, Color.WHITE)
-
 	var particles := CPUParticles2D.new()
-	particles.texture = ImageTexture.create_from_image(image)
+	# Particles ignore atlas regions, so cut the region out into its own texture
+	if trail_texture is AtlasTexture:
+		particles.texture = ImageTexture.create_from_image(trail_texture.get_image())
+	else:
+		particles.texture = trail_texture
 	particles.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	particles.emitting = false
 	particles.local_coords = false   # stars stay behind instead of following
@@ -349,10 +350,10 @@ func make_trail() -> CPUParticles2D:
 	particles.initial_velocity_min = 10.0
 	particles.initial_velocity_max = 30.0
 
-	# Start cream, fade out as gold
+	# Keep your colors, just fade out
 	var fade := Gradient.new()
-	fade.set_color(0, Color("fffdf0"))
-	fade.set_color(1, Color(1.0, 0.68, 0.29, 0.0))
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color(1, 1, 1, 0))
 	particles.color_ramp = fade
 	return particles
 

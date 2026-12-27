@@ -1,10 +1,11 @@
 extends Control
 
 # Pick your main scene here in the Inspector if it lives somewhere else
-@export_file("*.tscn") var game_scene := "res://main.tscn"
+@export_file("*.tscn") var game_scene := "res://Assets/main.tscn"
 
 
 var background: Node2D
+var starting := false
 
 
 func _ready() -> void:
@@ -37,7 +38,7 @@ func _ready() -> void:
 		button = plain
 
 	button.position = Vector2((view.x - size_of_button.x) / 2, view.y * 0.65).round()
-	button.pressed.connect(func(): get_tree().change_scene_to_file(game_scene))
+	button.pressed.connect(start_game)
 	add_child(button)
 	button.grab_focus()   # Space or Enter also starts
 
@@ -129,3 +130,16 @@ func add_glow(title: Sprite2D) -> void:
 	var pulse := glow.create_tween().set_loops()
 	pulse.tween_property(glow, "modulate:a", 0.5, 1.5).set_trans(Tween.TRANS_SINE)
 	pulse.tween_property(glow, "modulate:a", 1.0, 1.5).set_trans(Tween.TRANS_SINE)
+
+
+# Space or Enter starts, even if the button has lost focus
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("jump") or event.is_action_pressed("ui_accept"):
+		start_game()
+
+
+func start_game() -> void:
+	if starting:
+		return
+	starting = true
+	get_tree().change_scene_to_file.call_deferred(game_scene)

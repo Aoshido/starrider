@@ -2,9 +2,15 @@
 
 [ext_resource type="Script" uid="uid://mctdybhxc5vf" path="res://Assets/main.gd" id="1_h46cc"]
 [ext_resource type="PackedScene" uid="uid://dk5mesfyxbxky" path="res://Assets/player.tscn" id="1_yjg56"]
+[ext_resource type="Texture2D" uid="uid://c8lw17ws15e3y" path="res://Assets/StarRiderAssets.png" id="2_h46cc"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_bgnvd"]
+atlas = ExtResource("2_h46cc")
+region = Rect2(64, 0, 8, 8)
 
 [node name="Node2D" type="Node2D" unique_id=1805917937]
 script = ExtResource("1_h46cc")
+trail_texture = SubResource("AtlasTexture_bgnvd")
 
 [node name="Player" parent="." unique_id=1919451401 instance=ExtResource("1_yjg56")]
 position = Vector2(40, 100)
